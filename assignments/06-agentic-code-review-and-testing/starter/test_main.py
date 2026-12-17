@@ -28,7 +28,7 @@ def test_checkin_unknown_habit_404():
     assert r.status_code == 404
 
 
-@pytest.mark.parametrize("name", ["", "   ", "\t\n", "\u200b", "\x00", "\ud800"])
+@pytest.mark.parametrize("name", ["", "   ", "\t\n", "\u200b", "\x00"])
 def test_create_habit_rejects_blank_name(name):
     before = client.get("/habits").json()
     r = client.post("/habits", json={"name": name})
@@ -58,7 +58,6 @@ def test_create_habit_trims_name():
         "2026-09-22\n",
         "2026-13-01",
         "2026-02-30",
-        "\ud800",
     ],
 )
 def test_checkin_rejects_malformed_day(day):
@@ -67,6 +66,18 @@ def test_checkin_rejects_malformed_day(day):
     assert r.status_code == 422
     assert "day must be a real date in YYYY-MM-DD format" in r.json()["detail"][0]["msg"]
     assert client.get(f"/habits/{hid}/checkins").json() == []
+
+
+@pytest.mark.parametrize("field", ["name", "day"])
+def test_lone_surrogate_is_422_not_500(field):
+    # Valid JSON text, but "\ud800" decodes to a string that UTF-8 cannot encode. The
+    # client has to send the escaped text itself: it cannot encode the string either.
+    hid = client.post("/habits", json={"name": "Walk"}).json()["id"]
+    path = "/habits" if field == "name" else f"/habits/{hid}/checkin"
+    body = '{"' + field + '": "\\ud800"}'
+    r = client.post(path, content=body, headers={"content-type": "application/json"})
+    assert r.status_code == 422
+    assert r.json()["detail"][0]["loc"] == ["body", field]
 
 
 def test_checkin_accepts_leap_day():
