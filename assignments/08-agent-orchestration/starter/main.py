@@ -13,6 +13,7 @@ Test:
 import json
 import re
 import sqlite3
+import unicodedata
 from contextlib import closing
 from fractions import Fraction
 from pathlib import Path
@@ -93,6 +94,8 @@ def list_recipes(tag: str | None = None):
 
 @app.get("/recipes/{recipe_id}")
 def get_recipe(recipe_id: int):
+    if not -(2**63) <= recipe_id < 2**63:  # SQLite can't bind larger integers
+        raise HTTPException(status_code=404, detail="unknown recipe")
     with closing(get_db()) as conn:
         row = conn.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
     if row is None:
@@ -100,29 +103,60 @@ def get_recipe(recipe_id: int):
     return _row_to_recipe(row)
 
 
-# A leading "200", "1.5", "1/2" or "1 1/2". Ranges ("2-3 eggs") and numbers like
-# "1,000" don't match, so they are never half-scaled. The digit cap keeps the
-# result within float range.
+# A leading "200", "1.5", "1/2", "1 1/2", "½" or "1½".
+_GLYPHS = "¼-¾⅐-⅞"  # single-character fractions
+_SLASH = "[/⁄]"  # ASCII slash or U+2044 fraction slash
+_NUMBER = (
+    rf"\d{{1,9}}\s*[{_GLYPHS}]|[{_GLYPHS}]"
+    rf"|(?:\d{{1,9}}\s+)?\d{{1,9}}{_SLASH}\d{{1,9}}"
+    rf"|\d{{1,9}}(?:\.\d{{1,9}})?"  # the digit cap keeps results within float range
+)
+# A second amount means scaling only the first would be wrong: "2-3", "2 or 3",
+# "1 and 1/2", "1 cup plus 2 tbsp".
+_JOINER = r"(?:[-–—~+&]|(?<![^\W\d_])(?:to|or|and|plus)(?![^\W\d_]))"
+_SECOND_AMOUNT = (
+    rf"(?:\s*[^\W\d_]+\.?)?\s*{_JOINER}\s*"  # an optional unit, then a joiner
+    rf"(?:\.?\d|[{_GLYPHS}]|an?\s+(?:half|quarter|third))"
+)
 _QUANTITY = re.compile(
-    r"^\s*(\d{1,9}\s+\d{1,9}/\d{1,9}|\d{1,9}/\d{1,9}|\d{1,9}(?:\.\d{1,9})?)"
-    r"(?![\d/.,]|\s*[-–]\s*\.?\d|\s+to\s+\d|\s+\d+/)"
+    rf"^\s*({_NUMBER})"
+    rf"(?![\d.,⁄/{_GLYPHS}]"  # the number continues: "1,000"
+    rf"|\s*[{_GLYPHS}¹²³⁰-₉]|\s+\d+{_SLASH}"  # an unparsed fraction follows
+    rf"|{_SECOND_AMOUNT})",
+    re.IGNORECASE,
 )
 
 
+def _parse_quantity(text: str) -> Fraction:
+    """Sum the parts of a matched number, so "1 1/2" and "1½" are both 3/2."""
+    total = Fraction(0)
+    for part in re.findall(rf"[{_GLYPHS}]|[^\s{_GLYPHS}]+", text):
+        if re.fullmatch(rf"[{_GLYPHS}]", part):
+            total += Fraction(unicodedata.numeric(part)).limit_denominator(10)
+        else:
+            total += Fraction(part.replace("⁄", "/"))
+    return total
+
+
+def _format_quantity(quantity: Fraction) -> str:
+    """Render as a decimal with at most two places."""
+    value = float(quantity)
+    number = f"{value:.2f}".rstrip("0").rstrip(".")
+    if number == "0" and value:
+        number = f"{value:.2g}"  # don't round a small quantity away
+    return number
+
+
 def _scale_ingredient(item: str, factor: Fraction) -> str:
-    """Multiply the leading quantity; return the item unchanged if it has none."""
+    """Multiply the leading quantity; return the item unchanged if unsure of it."""
     match = _QUANTITY.match(item)
     if match is None:
         return item
     try:
-        quantity = sum(Fraction(part) for part in match[1].split())
+        quantity = _parse_quantity(match[1])
     except ZeroDivisionError:
         return item
-    value = float(quantity * factor)
-    number = f"{value:.2f}".rstrip("0").rstrip(".")
-    if number == "0" and value:
-        number = f"{value:.2g}"  # don't round a small quantity away
-    return number + item[match.end():]
+    return _format_quantity(quantity * factor) + item[match.end():]
 
 
 @app.get("/recipes/{recipe_id}/scaled")

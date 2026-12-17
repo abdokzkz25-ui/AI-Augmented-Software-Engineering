@@ -148,4 +148,50 @@ def test_scaled_invalid_factor_422():
 
 
 def test_scaled_unknown_recipe_404():
-    assert _scaled(99999, 2).status_code == 404
+    # An id no existing database will have reached.
+    assert _scaled(10**18, 2).status_code == 404
+
+
+def test_scaled_unicode_fractions():
+    rid = _make("½ cup oil", "1½ cups milk", "1 ½ cups x", "1 1⁄2 cup y", "2⁄3 cup z", "⅓ cup w")
+    assert _scaled(rid, 3).json()["ingredients"] == [
+        "1.5 cup oil",
+        "4.5 cups milk",
+        "4.5 cups x",
+        "4.5 cup y",
+        "2 cup z",
+        "1 cup w",
+    ]
+
+
+def test_scaled_leaves_compound_quantities_unchanged():
+    items = [
+        "1 and 1/2 cups",
+        "1 & 1/2 cups",
+        "2 and a half cups",
+        "2 or 3 eggs",
+        "2~3 eggs",
+        "2 TO 3 eggs",
+        "2—3 eggs",
+        "1 cup plus 2 tbsp milk",
+        "200 g - 300 g flour",
+        "1 ¹⁄₂ cups",
+    ]
+    rid = _make(*items)
+    assert _scaled(rid, 2).json()["ingredients"] == items
+
+
+def test_scaled_words_resembling_joiners():
+    rid = _make("2 oranges", "2 tomatoes", "3 floor 5 tiles", "1 can tomatoes and basil")
+    assert _scaled(rid, 2).json()["ingredients"] == [
+        "4 oranges",
+        "4 tomatoes",
+        "6 floor 5 tiles",
+        "2 can tomatoes and basil",
+    ]
+
+
+def test_oversized_recipe_id_404():
+    for rid in [10**30, -(10**30), 2**63]:
+        assert client.get(f"/recipes/{rid}").status_code == 404, rid
+        assert _scaled(rid, 2).status_code == 404, rid
