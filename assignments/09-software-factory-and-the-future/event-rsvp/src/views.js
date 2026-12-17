@@ -46,8 +46,8 @@ function input(label, key, values, errors, attrs = '') {
   </label>`;
 }
 
-export function listPage(events, notice) {
-  const items = events
+const cards = (events) =>
+  events
     .map(
       (e) => `<li class="card">
         <h2><a href="/events/${e.id}">${esc(e.title)}</a></h2>
@@ -56,10 +56,13 @@ export function listPage(events, notice) {
       </li>`,
     )
     .join('');
+
+export function listPage({ upcoming, past }, notice) {
   return layout(
     'Events',
     `${banner('success', notice)}<h1>Events</h1>
-    ${events.length ? `<ul class="list">${items}</ul>` : '<p>No events yet. <a href="/events/new">Create the first one</a>.</p>'}`,
+    ${upcoming.length ? `<ul class="list">${cards(upcoming)}</ul>` : '<p>No upcoming events. <a href="/events/new">Create one</a>.</p>'}
+    ${past.length ? `<h2>Past events</h2><ul class="list past">${cards(past)}</ul>` : ''}`,
   );
 }
 
@@ -85,7 +88,7 @@ ${esc(values.description)}</textarea>
   );
 }
 
-export function eventPage({ event, attendees, values = {}, errors = {}, notice, error }) {
+export function eventPage({ event, attendees, values = {}, errors = {}, notice, error, closed = false }) {
   const full = event.yes_count >= event.capacity;
   const radio = (value, label) =>
     `<label class="choice"><input type="radio" name="status" value="${value}" required ${values.status === value ? 'checked' : ''}> ${label}</label>`;
@@ -107,6 +110,7 @@ export function eventPage({ event, attendees, values = {}, errors = {}, notice, 
 
     <section class="card">
       <h2>RSVP</h2>
+      ${closed ? '<p><strong>This event has started.</strong> RSVPs are closed.</p>' : `
       <p data-full-note ${full ? '' : 'hidden'}><strong>Event full.</strong> New “yes” RSVPs are closed. You can still reply “no”, or update an existing RSVP using the same email.</p>
       <form method="post" action="/events/${event.id}/rsvps" novalidate>
         ${input('Name', 'name', values, errors, `maxlength="${LIMITS.name}" autocomplete="name"`)}
@@ -116,7 +120,7 @@ export function eventPage({ event, attendees, values = {}, errors = {}, notice, 
           ${fieldError(errors, 'status')}
         </fieldset>
         <button>Send RSVP</button>
-      </form>
+      </form>`}
     </section>
 
     <section class="card">

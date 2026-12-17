@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { openStore } from '../src/db.js';
 
-let store, server, base;
+let store, server, base, now, jars;
+const NOW = new Date(2026, 11, 1, 12, 0); // local time, like event times
 
 beforeEach(async () => {
+  now = NOW;
+  jars = new Map();
   store = openStore(':memory:');
-  server = createApp(store).listen(0, '127.0.0.1');
+  server = createApp(store, { now: () => now }).listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -23,7 +26,14 @@ const EVENT = { title: 'Launch', description: 'Party', starts_at: '2027-01-15T18
 const post = (path, body, headers = {}) =>
   fetch(base + path, { method: 'POST', body: new URLSearchParams(body), headers, redirect: 'manual' });
 
-const rsvp = (email, status = 'yes') => post('/events/1/rsvps', { name: 'Sam', email, status });
+// Each attendee keeps their own cookies, as if using their own browser; `jar` overrides that.
+async function rsvp(email, status = 'yes', jar = email.toLowerCase()) {
+  const headers = jars.has(jar) ? { cookie: jars.get(jar) } : {};
+  const res = await post('/events/1/rsvps', { name: 'Sam', email, status }, headers);
+  const cookie = res.headers.get('set-cookie');
+  if (cookie) jars.set(jar, cookie.split(';')[0]);
+  return res;
+}
 
 test('create, view, edit and delete an event', async () => {
   const created = await post('/events', EVENT);
@@ -95,4 +105,59 @@ test('escapes user input and blocks cross-site posts', async () => {
   assert.ok(!html.includes('<script>x'));
   assert.equal((await post('/events/1/delete', {}, { 'sec-fetch-site': 'cross-site' })).status, 403);
   assert.ok(store.getEvent(1));
+});
+
+test('only the browser that sent an RSVP can change it', async () => {
+  await post('/events', EVENT);
+  assert.equal((await rsvp('alice@example.com')).status, 303);
+
+  const hijack = await rsvp('alice@example.com', 'no', 'someone else');
+  assert.equal(hijack.status, 409);
+  assert.match(await hijack.text(), /another browser/);
+  assert.equal(store.getEvent(1).yes_count, 1, 'the seat was not released');
+
+  assert.equal((await rsvp('alice@example.com', 'no')).status, 303, 'alice can still change hers');
+  assert.equal(store.getEvent(1).yes_count, 0);
+});
+
+test('past events: none created, RSVPs closed, listed after upcoming ones', async () => {
+  const past = await post('/events', { ...EVENT, starts_at: '2026-11-30T18:00' });
+  assert.equal(past.status, 422);
+  assert.match(await past.text(), /in the future/);
+
+  await post('/events', { ...EVENT, title: 'Soon', starts_at: '2026-12-01T13:00' });
+  await post('/events', { ...EVENT, title: 'Later' });
+  now = new Date(2026, 11, 1, 14, 0); // "Soon" has started
+
+  const late = await rsvp('a@example.com');
+  assert.equal(late.status, 409);
+  assert.match(await late.text(), /already started/);
+  assert.equal(store.getEvent(1).yes_count, 0);
+  const page = await (await fetch(`${base}/events/1`)).text();
+  assert.match(page, /RSVPs are closed/);
+  assert.ok(!page.includes('Send RSVP'));
+
+  const list = await (await fetch(`${base}/`)).text();
+  const [later, heading, soon] = ['Later', 'Past events', 'Soon'].map((t) => list.indexOf(t));
+  assert.ok(later < heading && heading < soon, 'upcoming first, then past');
+
+  const edit = { ...EVENT, title: 'Soon, with notes', starts_at: '2026-12-01T13:00' };
+  assert.equal((await post('/events/1', edit)).status, 303, 'an ended event can still be edited');
+  const moved = await post('/events/2', { ...EVENT, starts_at: '2026-11-01T10:00' });
+  assert.equal(moved.status, 422, 'but not moved into the past');
+});
+
+test('an existing database gets the token column', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const file = `${mkdtempSync(`${tmpdir()}/rsvp-`)}/old.db`;
+  const old = new DatabaseSync(file);
+  old.exec(`CREATE TABLE rsvps (id INTEGER PRIMARY KEY, event_id INTEGER, name TEXT, email TEXT,
+    status TEXT, UNIQUE (event_id, email))`);
+  old.close();
+  const upgraded = openStore(file);
+  upgraded.close();
+  const columns = new DatabaseSync(file).prepare('PRAGMA table_info(rsvps)').all().map((c) => c.name);
+  assert.ok(columns.includes('token_hash'));
 });
