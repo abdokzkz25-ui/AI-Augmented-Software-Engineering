@@ -119,10 +119,16 @@ _UNIT = (
     r"(?![^\W\d_])\.?)"
 )
 _JOINER = r"(?:[-–—~+&]|(?<![^\W\d_])(?:to|or|and|plus)(?![^\W\d_]))"
+_AMOUNT_START = rf"(?:\.?\d|[{_GLYPHS}]|an?\s+(?:half|quarter|third))"
 # "2-3", "2 or 3", "1 and 1/2", "1 cup, plus 2 tbsp", "2 fl oz to 3 fl oz"
 _JOINED_AMOUNT = (
-    rf"(?:\s*(?:{_UNIT}|[^\W\d_]+\.?))?\s*,?\s*{_JOINER}\s*"
-    rf"(?:\.?\d|[{_GLYPHS}]|an?\s+(?:half|quarter|third))"
+    rf"(?:\s*(?:{_UNIT}|[^\W\d_]+\.?))?\s*,?\s*{_JOINER}\s*{_AMOUNT_START}"
+)
+# "1 large egg plus 1 yolk". "plus" and "+" always add an amount, so they can be
+# further away than "and" or "to", which also appear in ingredient names.
+_ADDED_AMOUNT = (
+    rf"(?:\s*[^\W\d_]+(?:-[^\W\d_]+)*\.?){{0,4}}"
+    rf"\s*,?\s*(?:\+|(?<![^\W\d_])plus(?![^\W\d_]))\s*{_AMOUNT_START}"
 )
 # "1 lb 2 oz", "200 g/7 oz", "200 g (7 oz)": known units on both, so that
 # "200 g 70% chocolate" is still scaled.
@@ -132,7 +138,7 @@ _QUANTITY = re.compile(
     rf"(?![\d.,⁄/{_GLYPHS}]"  # the number continues: "1,000"
     rf"|\s+\d{{3}}(?!\d)"  # or is space-grouped: "1 000"
     rf"|\s*[{_GLYPHS}¹²³⁰-₉]|\s+\d+\s*{_SLASH}"  # an unparsed fraction follows
-    rf"|{_JOINED_AMOUNT}|{_DUAL_AMOUNT})",
+    rf"|{_JOINED_AMOUNT}|{_ADDED_AMOUNT}|{_DUAL_AMOUNT})",
     re.IGNORECASE,
 )
 

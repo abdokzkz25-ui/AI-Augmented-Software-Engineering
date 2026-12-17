@@ -199,6 +199,9 @@ def test_scaled_leaves_dual_amounts_unchanged():
         "200 g/7 oz flour",
         "200 g (7 oz) flour",
         "1 000 g flour",
+        "1 large egg plus 1 yolk",
+        "2 whole eggs + 2 yolks",
+        "1 heaped cup plus 2 tbsp flour",
     ]
     rid = _make(*items)
     assert _scaled(rid, 2).json()["ingredients"] == items
