@@ -225,6 +225,33 @@ def test_scaled_spaced_slash_leading_dot_and_single_amounts():
     ]
 
 
+def test_scaled_leaves_numbers_in_names_unchanged():
+    items = [
+        "2% milk",
+        "70 % dark chocolate",
+        "100% maple syrup",
+        "5-spice powder",
+        "7-Up soda",
+        "00 flour",
+        "000 flour",
+        "1-inch piece ginger",
+        "9-inch pie crust",
+        "1½-inch cinnamon stick",
+    ]
+    rid = _make(*items)
+    assert _scaled(rid, 2).json()["ingredients"] == items
+
+
+def test_scaled_quantities_near_name_rules():
+    rid = _make("200 g 70% chocolate", "100g sugar", "0.5 cup oil", "0 g salt")
+    assert _scaled(rid, 2).json()["ingredients"] == [
+        "400 g 70% chocolate",
+        "200g sugar",
+        "1 cup oil",
+        "0 g salt",
+    ]
+
+
 def test_scaled_long_ingredients_are_fast():
     n = 20_000
     gap = " " * n

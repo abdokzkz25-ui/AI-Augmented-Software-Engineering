@@ -138,8 +138,9 @@ _ADDED_AMOUNT = (
 # "200 g 70% chocolate" is still scaled.
 _DUAL_AMOUNT = rf"\s*{_UNIT}\s*(?:[,/(]\s*)?(?:{_NUMBER})\s*{_UNIT}"
 _QUANTITY = re.compile(
-    rf"^\s*({_NUMBER})"
+    rf"^\s*(?!0\d)({_NUMBER})"  # a redundant zero is a name: "00 flour"
     rf"(?![\d.,⁄/{_GLYPHS}]"  # the number continues: "1,000"
+    rf"|\s*%|[-‐‑–][^\W\d_]"  # part of a name or size: "2% milk", "9-inch"
     rf"|\s+\d{{3}}(?!\d)"  # or is space-grouped: "1 000"
     rf"|\s*[{_GLYPHS}¹²³⁰-₉]|\s+\d+\s*{_SLASH}"  # an unparsed fraction follows
     rf"|{_JOINED_AMOUNT}|{_ADDED_AMOUNT}|{_DUAL_AMOUNT})",
