@@ -17,7 +17,7 @@ import json
 import subprocess
 from pathlib import Path
 
-MAX_ROUNDS = 5
+MAX_ROUNDS = 7  # was 5; raised once after round 5, see writeup.md
 MODEL = "sonnet"
 HERE = Path(__file__).parent
 RUBRIC = (HERE / "rubric.md").read_text()
@@ -115,6 +115,18 @@ def revise(verdict: dict, session: str) -> dict:
     return claude(feedback, "acceptEdits", GENERATOR_TOOLS, "--resume", session)
 
 
+def last_reply(session: str) -> str:
+    """The generator's last message, read from Claude Code's saved session."""
+    project = Path.home() / ".claude" / "projects" / str(Path.cwd()).replace("/", "-")
+    text = ""
+    for line in (project / f"{session}.jsonl").read_text().splitlines():
+        event = json.loads(line)
+        if event.get("type") == "assistant":
+            parts = [b.get("text", "") for b in event["message"]["content"] if b["type"] == "text"]
+            text = "\n".join(p for p in parts if p) or text
+    return text
+
+
 def main() -> None:
     args = argparse.ArgumentParser()
     args.add_argument("out_dir", type=Path)
@@ -127,7 +139,12 @@ def main() -> None:
     if opts.resume:
         log = json.loads((out_dir / "loop.json").read_text())
         base, session = opts.base, opts.resume
-        gen = revise(log[-1]["critic"], session)
+        if git("status", "--porcelain", "."):
+            # The generator already answered the last verdict, but the run stopped before
+            # the critic saw it: review that pending change instead of asking for another.
+            gen = {"result": last_reply(session)}
+        else:
+            gen = revise(log[-1]["critic"], session)
         start = log[-1]["round"] + 1
     else:
         log = []
@@ -146,8 +163,8 @@ def main() -> None:
         )
         (out_dir / "loop.json").write_text(json.dumps(log, indent=1, ensure_ascii=False))
         print(f"round {round_no} ({sha}): {verdict['verdict']} {verdict['scores']}", flush=True)
-        if signed_off(verdict):
-            break
+        if signed_off(verdict) or round_no == MAX_ROUNDS:
+            break  # never ask for a revision that no critic will review
         gen = revise(verdict, session)
 
 
