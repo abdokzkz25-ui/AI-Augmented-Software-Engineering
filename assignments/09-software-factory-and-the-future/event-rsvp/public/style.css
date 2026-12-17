@@ -1,0 +1,27 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #1c2430; background: #f4f5f7; }
+header, main { max-width: 42rem; margin: 0 auto; padding: 1rem; }
+header { display: flex; justify-content: space-between; align-items: center; }
+a { color: #2450c7; }
+.brand { font-weight: 700; font-size: 1.2rem; text-decoration: none; color: inherit; }
+h1, h2 { line-height: 1.25; margin: 0 0 .5rem; overflow-wrap: anywhere; }
+.card { background: #fff; border: 1px solid #dde1e7; border-radius: 10px; padding: 1.25rem; margin-bottom: 1rem; }
+.list { list-style: none; padding: 0; }
+.meta { color: #596273; margin: 0 0 .75rem; overflow-wrap: anywhere; }
+.description { white-space: pre-wrap; overflow-wrap: anywhere; }
+.count { display: flex; gap: .75rem; align-items: center; margin: .5rem 0; }
+.badge { background: #fde8e8; color: #9b1c1c; padding: 0 .6rem; border-radius: 99px; font-size: .85rem; font-weight: 600; }
+label { display: block; margin-bottom: .9rem; font-weight: 600; }
+input:not([type=radio]), textarea { display: block; width: 100%; margin-top: .25rem; padding: .55rem; font: inherit; font-weight: 400; border: 1px solid #b9c0cc; border-radius: 6px; }
+[aria-invalid=true] { border-color: #b42318 !important; }
+fieldset { border: 1px solid #dde1e7; border-radius: 6px; margin: 0 0 .9rem; }
+.choice { display: inline-block; margin: 0 1.5rem 0 0; font-weight: 400; }
+.error { display: block; color: #b42318; font-weight: 400; }
+button, .button { display: inline-block; font: inherit; font-weight: 600; padding: .5rem 1rem; border: 0; border-radius: 6px; background: #2450c7; color: #fff; cursor: pointer; text-decoration: none; }
+button.danger { background: #b42318; }
+.actions { display: flex; gap: 1rem; align-items: center; margin-top: .75rem; }
+.actions form { margin: 0; }
+.banner { padding: .75rem 1rem; border-radius: 8px; }
+.banner.success { background: #e3f5e8; color: #14532d; }
+.banner.error { background: #fde8e8; color: #9b1c1c; }
