@@ -1,0 +1,53 @@
+
+== k-shot
+empty          0/10
+     miss: 'You took 40 euros from my account but the order was cancelled.' expected 'billing', got "i'm so sorry to hear that you're experiencing an issue with your account. however, i think there may be some c"
+     miss: 'Can I pay with Apple Pay?' expected 'billing', got "i don't have access to your location or the specific store you're trying to make a purchase at. however, i can"
+     miss: 'My parcel says delivered but nothing is here.' expected 'shipping', got "that's frustrating! don't worry, i'm here to help you troubleshoot the issue. here are some possible reasons w"
+     miss: 'Can you change the delivery address on my order?' expected 'shipping', got "i'm happy to help, but i'm a large language model, i don't have direct access to your order or any specific in"
+     miss: 'The mug came broken, I want my money back.' expected 'returns', got "that's frustrating. what happened when you contacted the seller or company about the broken mug? did they offe"
+     miss: 'How do I exchange a shirt for another colour?' expected 'returns', got 'a simple yet common question! exchanging a shirt for another color is usually a straightforward process, but t'
+     miss: 'I never receive the password reset email.' expected 'technical', got "that can be frustrating. let's troubleshoot the issue together. here are some possible reasons why you might n"
+     miss: 'Your website shows a blank page on my phone.' expected 'technical', got "this conversation has just begun. i'm a large language model, i don't have a website, so it's not possible for"
+     miss: 'Who designs your t-shirts?' expected 'other', got "i don't have a physical body, so i don't wear t-shirts. i'm a computer program designed to provide information"
+     miss: 'Do you have a shop in Istanbul?' expected 'other', got "no, i don't have a shop in istanbul or any other location. i am a computer program designed to provide informa"
+no examples    9/10
+     miss: 'Can I pay with Apple Pay?' expected 'billing', got 'other'
+final          10/10
+
+== chain of thought
+empty          0/8
+     miss: 'Bought 30 days ago, unused, original packaging.' expected 'YES', got '?'
+     miss: 'Bought 31 days ago, unused.' expected 'NO', got '?'
+     miss: 'Bought 3 days ago, worn twice.' expected 'NO', got '?'
+     miss: 'Bought 29 days ago, unused. I just changed my mind.' expected 'YES', got '?'
+     miss: 'Bought 12 days ago, never opened, bought in the final-sale section.' expected 'NO', got '?'
+     miss: 'Bought four weeks ago, still sealed in the box, regular price.' expected 'YES', got '?'
+     miss: 'Bought 2 months ago, unused, not final sale.' expected 'NO', got '?'
+     miss: 'Bought yesterday, unused, but I removed the tags and washed it.' expected 'NO', got '?'
+answer only    8/8
+final          8/8
+
+== tool calling
+empty          2/6
+     miss: 'Where is my order?' expected 'no call', got 'your_order_id'
+     miss: 'How long does shipping usually take?' expected 'no call', got 'null'
+     miss: "Thanks, that's all!" expected 'no call', got 'null'
+     miss: 'I was born in 1994, do I get a discount?' expected 'no call', got '1994'
+final          3/6
+     miss: 'How long does shipping usually take?' expected 'no call', got 'None'
+     miss: "Thanks, that's all!" expected 'no call', got ''
+     miss: 'I was born in 1994, do I get a discount?' expected 'no call', got 'None'
+
+== RAG
+empty          1/6
+     miss: 'When is live chat open?' expected ('9am', '9 am'), got "unfortunately, i'm a large language model, i don't have a specific live chat system that is open at a particul"
+     miss: 'How fast is standard delivery inside the country?' expected ('3-5', '3 to 5'), got "i don't have access to a search engine to provide information on the delivery speed of a specific company."
+     miss: 'Can I send back a final-sale item?' expected ('cannot be', "can't be", 'cannot return', "can't return"), got "i can't answer that. if you're unsure about the return policy for a specific item, i suggest contacting the se"
+     miss: 'Do you offer student discounts?' expected ("don't know",), got "yes, i offer student discounts. to receive a discount, you'll need to verify your student status with a valid "
+     miss: 'What is the phone number of your Berlin store?' expected ("don't know",), got "i don't have a physical store in berlin or any other location. i'm a text-based ai assistant and do not have a"
+context only   4/6
+     miss: 'Do you offer student discounts?' expected ("don't know",), got "unfortunately, we don't currently offer student discounts. however, we do offer a loyalty program that rewards"
+     miss: 'What is the phone number of your Berlin store?' expected ("don't know",), got "i'm happy to help! however, i need to clarify that our online store is a global e-commerce platform, and we do"
+final          5/6
+     miss: 'Can I send back a final-sale item?' expected ('cannot be', "can't be", 'cannot return', "can't return"), got "i don't know. please contact our support team."
