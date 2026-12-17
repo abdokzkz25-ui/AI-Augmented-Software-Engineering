@@ -9,6 +9,7 @@ Run:
 Test:
     pytest
 """
+import re
 import sqlite3
 import string
 from contextlib import closing
@@ -20,6 +21,9 @@ from pydantic import BaseModel
 
 DB_PATH = Path(__file__).parent / "links.db"
 ALPHABET = string.ascii_letters + string.digits
+ALIAS_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,32}")
+# FastAPI serves these paths itself, so GET /{code} would never see them.
+RESERVED_ALIASES = {"docs", "redoc"}
 
 app = FastAPI(title="Link Shortener")
 
@@ -59,19 +63,42 @@ def encode(n: int) -> str:
 
 class ShortenRequest(BaseModel):
     url: str
+    alias: str | None = None
 
 
 @app.post("/shorten")
 def shorten(req: ShortenRequest):
     if not req.url.startswith(("http://", "https://")):
         raise HTTPException(status_code=400, detail="url must start with http:// or https://")
+    if req.alias is not None:
+        if not ALIAS_PATTERN.fullmatch(req.alias):
+            raise HTTPException(status_code=400, detail="alias must be 1-32 characters of A-Z, a-z, 0-9, _ or -")
+        if req.alias in RESERVED_ALIASES:
+            raise HTTPException(status_code=409, detail="alias is reserved")
     with closing(get_db()) as conn:
-        cur = conn.execute("INSERT INTO links (url) VALUES (?)", (req.url,))
-        row_id = cur.lastrowid
-        code = encode(row_id)
-        conn.execute("UPDATE links SET code = ? WHERE id = ?", (code, row_id))
+        if req.alias is not None:
+            try:
+                conn.execute("INSERT INTO links (code, url) VALUES (?, ?)", (req.alias, req.url))
+            except sqlite3.IntegrityError:
+                raise HTTPException(status_code=409, detail="alias is already taken")
+            code = req.alias
+        else:
+            code = insert_generated(conn, req.url)
         conn.commit()
     return {"code": code, "short_url": f"/{code}"}
+
+
+def insert_generated(conn: sqlite3.Connection, url: str) -> str:
+    """Store a URL under the next generated code that no alias has claimed."""
+    while True:
+        row_id = conn.execute("INSERT INTO links (url) VALUES (?)", (url,)).lastrowid
+        code = encode(row_id)
+        try:
+            conn.execute("UPDATE links SET code = ? WHERE id = ?", (code, row_id))
+            return code
+        except sqlite3.IntegrityError:
+            # AUTOINCREMENT never reuses a deleted id, so the next insert moves on.
+            conn.execute("DELETE FROM links WHERE id = ?", (row_id,))
 
 
 @app.get("/{code}")
