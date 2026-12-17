@@ -17,8 +17,20 @@ POLICY = """Refund policy:
 - Final-sale items are never refundable.
 """
 
-# TODO: Fill this in! Encourage step-by-step reasoning, ending with DECISION: YES/NO.
-YOUR_SYSTEM_PROMPT = ""
+YOUR_SYSTEM_PROMPT = """\
+You decide whether an order can be refunded, using only the refund policy below.
+
+Work through these steps, one short line each:
+1. Days: how many days ago was the purchase? Compare that number with the 30-day limit.
+2. Condition: is the item unused and in original condition?
+3. Final sale: is it a final-sale item? If the order does not mention final sale, it is not.
+4. Conclusion: a refund needs all three checks to pass. If any check fails, the answer is NO.
+
+Then write the decision as the very last line, with nothing after it, in exactly one of
+these two forms:
+DECISION: YES
+DECISION: NO
+"""
 
 CASES = [
     ("Bought 10 days ago, unused, not final sale.", "YES"),

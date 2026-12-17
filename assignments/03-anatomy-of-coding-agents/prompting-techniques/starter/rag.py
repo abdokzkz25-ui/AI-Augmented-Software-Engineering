@@ -20,13 +20,49 @@ def load_chunks() -> list[str]:
         return [line.strip() for line in f if line.strip()]
 
 
-# TODO: return the subset of chunks relevant to `question` (simple keyword overlap is fine).
+STOPWORDS = set(
+    "a about an and any are as at be by can could did do does for from get got had has have "
+    "how i if in is it long many may me much my need of on or our s should t take that the "
+    "there they this to us was we what when where which who why will with would you your".split()
+)
+
+
+def _keywords(text: str) -> set[str]:
+    words = "".join(ch if ch.isalnum() else " " for ch in text.lower()).split()
+    return {w for w in words if w not in STOPWORDS}
+
+
+def _same_word(a: str, b: str) -> bool:
+    """Match word forms: return/returns, ship/shipping, internationally/international."""
+    short, long = sorted((a, b), key=len)
+    return a == b or (len(short) >= 4 and long.startswith(short))
+
+
 def YOUR_RETRIEVER(question: str, chunks: list[str]) -> list[str]:
-    return []
+    """Return up to three chunks that share keywords with the question, best first."""
+    wanted = _keywords(question)
+    scored = []
+    for chunk in chunks:
+        words = _keywords(chunk)
+        score = sum(any(_same_word(w, c) for c in words) for w in wanted)
+        if score:
+            scored.append((score, chunk))
+    scored.sort(key=lambda pair: pair[0], reverse=True)  # stable: ties keep file order
+    return [chunk for _, chunk in scored[:3]]
 
 
-# TODO: Fill this in! Force the model to answer only from the provided context.
-YOUR_SYSTEM_PROMPT = ""
+YOUR_SYSTEM_PROMPT = """\
+You answer customer questions for an online store.
+
+Use ONLY the text under "Context:" in the user's message. It is everything you know about
+this store.
+
+- If the context answers the question, answer in one or two sentences and keep its exact
+  numbers and wording, for example "30 days".
+- If the context is empty or does not contain the answer, reply exactly:
+  I don't know. Please contact our support team.
+- Never use general knowledge, and never guess what a store would usually do.
+"""
 
 CASES = [
     ("How long do I have to return an item?", ["30 days"]),

@@ -20,17 +20,26 @@ def get_order_status(order_id: str) -> str:
     return FAKE_DB.get(order_id, "not found")
 
 
-# TODO: describe the tool so the model knows when and how to call it.
 TOOLS = [
     {
         "type": "function",
         "function": {
             "name": "get_order_status",
-            "description": "",  # TODO
+            "description": (
+                "Look up the current status of one existing order. Call this when the "
+                "customer asks where an order is or how it is going AND the message "
+                "contains an order number. Do not call it for general questions."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "order_id": {"type": "string", "description": ""},  # TODO
+                    "order_id": {
+                        "type": "string",
+                        "description": (
+                            "The order number exactly as the customer wrote it, digits "
+                            "only, for example '1234'. Never guess or invent one."
+                        ),
+                    },
                 },
                 "required": ["order_id"],
             },
@@ -38,8 +47,16 @@ TOOLS = [
     }
 ]
 
-# TODO: Fill this in! Tell the model to look up the order before answering.
-YOUR_SYSTEM_PROMPT = ""
+YOUR_SYSTEM_PROMPT = """\
+You are a support assistant for an online store.
+
+- You cannot see order data yourself. When the customer asks about an order and gives its
+  number, call get_order_status with that number before you answer.
+- If they ask about an order but give no number, ask for the number. Do not call the tool.
+- For anything that is not about a specific order, answer normally. Do not call the tool.
+- After a lookup, reply in one or two sentences using only the status the tool returned.
+  If the status is "not found", say so and ask them to check the number.
+"""
 
 
 def run() -> bool:
