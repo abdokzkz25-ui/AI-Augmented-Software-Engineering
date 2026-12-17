@@ -46,6 +46,8 @@ TODAY = date(2026, 1, 2)
         ([0, 1, 3, 4], 2),  # gap ends the run
         ([0, 0, 1], 2),  # duplicate check-ins count once
         ([-1, 0], 1),  # future days are ignored
+        ([-1], 0),  # only a future day
+        ([0, 2], 1),  # gap at yesterday
     ],
 )
 def test_streak(monkeypatch, days_ago, expected):
@@ -53,7 +55,7 @@ def test_streak(monkeypatch, days_ago, expected):
     hid = client.post("/habits", json={"name": "Walk"}).json()["id"]
     for n in days_ago:
         day = (TODAY - timedelta(days=n)).isoformat()
-        client.post(f"/habits/{hid}/checkin", json={"day": day})
+        assert client.post(f"/habits/{hid}/checkin", json={"day": day}).status_code == 200
     r = client.get(f"/habits/{hid}/streak")
     assert r.status_code == 200
     assert r.json() == {"habit_id": hid, "streak": expected}
