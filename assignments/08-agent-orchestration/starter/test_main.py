@@ -191,6 +191,36 @@ def test_scaled_words_resembling_joiners():
     ]
 
 
+def test_scaled_leaves_dual_amounts_unchanged():
+    items = [
+        "1 cup, plus 2 tbsp milk",
+        "2 fl oz to 3 fl oz rum",
+        "1 lb 2 oz beef",
+        "200 g/7 oz flour",
+        "200 g (7 oz) flour",
+        "1 000 g flour",
+    ]
+    rid = _make(*items)
+    assert _scaled(rid, 2).json()["ingredients"] == items
+
+
+def test_scaled_spaced_slash_leading_dot_and_single_amounts():
+    rid = _make(
+        ".5 cup oil",
+        "1 / 2 cup milk",
+        "1 1 ⁄ 2 cups water",
+        "200 g 70% chocolate",
+        "1 can (14 oz) tomatoes",
+    )
+    assert _scaled(rid, 2).json()["ingredients"] == [
+        "1 cup oil",
+        "1 cup milk",
+        "3 cups water",
+        "400 g 70% chocolate",
+        "2 can (14 oz) tomatoes",
+    ]
+
+
 def test_oversized_recipe_id_404():
     for rid in [10**30, -(10**30), 2**63]:
         assert client.get(f"/recipes/{rid}").status_code == 404, rid

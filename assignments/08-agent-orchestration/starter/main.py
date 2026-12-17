@@ -103,38 +103,49 @@ def get_recipe(recipe_id: int):
     return _row_to_recipe(row)
 
 
-# A leading "200", "1.5", "1/2", "1 1/2", "½" or "1½".
+# A leading "200", "1.5", ".5", "1/2", "1 / 2", "1 1/2", "½" or "1½".
 _GLYPHS = "¼-¾⅐-⅞"  # single-character fractions
 _SLASH = "[/⁄]"  # ASCII slash or U+2044 fraction slash
 _NUMBER = (
     rf"\d{{1,9}}\s*[{_GLYPHS}]|[{_GLYPHS}]"
-    rf"|(?:\d{{1,9}}\s+)?\d{{1,9}}{_SLASH}\d{{1,9}}"
-    rf"|\d{{1,9}}(?:\.\d{{1,9}})?"  # the digit cap keeps results within float range
+    rf"|(?:\d{{1,9}}\s+)?\d{{1,9}}\s*{_SLASH}\s*\d{{1,9}}"
+    # The digit cap keeps results within float range.
+    rf"|\d{{1,9}}(?:\.\d{{1,9}})?|\.\d{{1,9}}"
 )
-# A second amount means scaling only the first would be wrong: "2-3", "2 or 3",
-# "1 and 1/2", "1 cup plus 2 tbsp".
+# A second amount means scaling only the first would be wrong.
+_UNIT = (
+    r"(?:(?:fl\.?\s*oz|fluid\s+ounces?|ounces?|oz|pounds?|lbs?|kg|mg|grams?|g|ml"
+    r"|lit(?:er|re)s?|l|cups?|tablespoons?|tbsp|teaspoons?|tsp|pints?|quarts?)"
+    r"(?![^\W\d_])\.?)"
+)
 _JOINER = r"(?:[-–—~+&]|(?<![^\W\d_])(?:to|or|and|plus)(?![^\W\d_]))"
-_SECOND_AMOUNT = (
-    rf"(?:\s*[^\W\d_]+\.?)?\s*{_JOINER}\s*"  # an optional unit, then a joiner
+# "2-3", "2 or 3", "1 and 1/2", "1 cup, plus 2 tbsp", "2 fl oz to 3 fl oz"
+_JOINED_AMOUNT = (
+    rf"(?:\s*(?:{_UNIT}|[^\W\d_]+\.?))?\s*,?\s*{_JOINER}\s*"
     rf"(?:\.?\d|[{_GLYPHS}]|an?\s+(?:half|quarter|third))"
 )
+# "1 lb 2 oz", "200 g/7 oz", "200 g (7 oz)": known units on both, so that
+# "200 g 70% chocolate" is still scaled.
+_DUAL_AMOUNT = rf"\s*{_UNIT}\s*[,/(]?\s*(?:{_NUMBER})\s*{_UNIT}"
 _QUANTITY = re.compile(
     rf"^\s*({_NUMBER})"
     rf"(?![\d.,⁄/{_GLYPHS}]"  # the number continues: "1,000"
-    rf"|\s*[{_GLYPHS}¹²³⁰-₉]|\s+\d+{_SLASH}"  # an unparsed fraction follows
-    rf"|{_SECOND_AMOUNT})",
+    rf"|\s+\d{{3}}(?!\d)"  # or is space-grouped: "1 000"
+    rf"|\s*[{_GLYPHS}¹²³⁰-₉]|\s+\d+\s*{_SLASH}"  # an unparsed fraction follows
+    rf"|{_JOINED_AMOUNT}|{_DUAL_AMOUNT})",
     re.IGNORECASE,
 )
 
 
 def _parse_quantity(text: str) -> Fraction:
     """Sum the parts of a matched number, so "1 1/2" and "1½" are both 3/2."""
+    text = re.sub(rf"\s*{_SLASH}\s*", "/", text)
     total = Fraction(0)
     for part in re.findall(rf"[{_GLYPHS}]|[^\s{_GLYPHS}]+", text):
         if re.fullmatch(rf"[{_GLYPHS}]", part):
             total += Fraction(unicodedata.numeric(part)).limit_denominator(10)
         else:
-            total += Fraction(part.replace("⁄", "/"))
+            total += Fraction(part)
     return total
 
 
