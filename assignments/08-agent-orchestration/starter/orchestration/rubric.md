@@ -9,5 +9,6 @@ Score each criterion from 1 to 5.
 | **Clarity** | Parsing and formatting are small named functions, the rules are visible in the code, the response shape matches `GET /recipes/{id}`, and nothing unrelated changed. |
 
 **APPROVE** only when no issue of severity `blocker` or `major` remains and every score is
-4 or higher. Otherwise **REVISE**. Report only issues you can point to in the code, and show
+4 or higher. Otherwise **REVISE**. The loop stops only on an APPROVE with an empty issue list,
+so list a `minor` issue only if you would really want it fixed. Report only issues you can point to in the code, and show
 how to reproduce each `blocker` or `major` one.

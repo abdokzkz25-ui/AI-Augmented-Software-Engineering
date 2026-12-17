@@ -3,16 +3,18 @@
 The generator writes code in this working tree and keeps one session across rounds, so it
 remembers what it did. The critic is a new read-only session every round. It sees the diff,
 the rubric and its own previous verdict, never the generator's reasoning. The loop ends when
-the critic approves or after MAX_ROUNDS. The code state after every generator turn is
-committed, so `git log` shows the revisions.
+the critic signs off (see signed_off) or after MAX_ROUNDS. The code state after every
+generator turn is committed, so `git log` shows the revisions.
 
 Usage (from the starter directory, on a branch that may be committed to):
     python orchestration/generator_critic.py <transcript-dir>
+    # continue an earlier run: same transcript dir, its base commit and generator session
+    python orchestration/generator_critic.py <transcript-dir> --resume <session-id> --base <sha>
 """
 
+import argparse
 import json
 import subprocess
-import sys
 from pathlib import Path
 
 MAX_ROUNDS = 5
@@ -93,15 +95,48 @@ def critique(base: str, previous: dict | None) -> dict:
     return json.loads(text[text.index("{") : text.rindex("}") + 1])
 
 
-def main() -> None:
-    out_dir = Path(sys.argv[1])
-    out_dir.mkdir(parents=True, exist_ok=True)
-    base = git("rev-parse", "HEAD").strip()
-    log = []
+def signed_off(verdict: dict) -> bool:
+    """Stop only on APPROVE with no open issues at all.
 
-    gen = claude(TASK, "acceptEdits", GENERATOR_TOOLS)
-    session = gen["session_id"]
-    for round_no in range(1, MAX_ROUNDS + 1):
+    The first run stopped on APPROVE alone, which let a round end with known minor issues
+    still listed. Requiring an empty list makes the generator fix them or argue them away.
+    """
+    return verdict["verdict"] == "APPROVE" and not verdict["issues"]
+
+
+def revise(verdict: dict, session: str) -> dict:
+    feedback = (
+        "A critic reviewed your change against this rubric:\n\n"
+        f"{RUBRIC}\nIts verdict:\n{json.dumps(verdict, indent=1)}\n\n"
+        "Fix every blocker and major issue, and the minor ones where you agree. If you "
+        "disagree with an issue, say why instead of changing the code. Run pytest. "
+        "Do not commit."
+    )
+    return claude(feedback, "acceptEdits", GENERATOR_TOOLS, "--resume", session)
+
+
+def main() -> None:
+    args = argparse.ArgumentParser()
+    args.add_argument("out_dir", type=Path)
+    args.add_argument("--resume", help="generator session id of an earlier run")
+    args.add_argument("--base", help="commit the earlier run started from")
+    opts = args.parse_args()
+    out_dir = opts.out_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    if opts.resume:
+        log = json.loads((out_dir / "loop.json").read_text())
+        base, session = opts.base, opts.resume
+        gen = revise(log[-1]["critic"], session)
+        start = log[-1]["round"] + 1
+    else:
+        log = []
+        base = git("rev-parse", "HEAD").strip()
+        gen = claude(TASK, "acceptEdits", GENERATOR_TOOLS)
+        session = gen["session_id"]
+        start = 1
+
+    for round_no in range(start, MAX_ROUNDS + 1):
         git("add", "-A", ".")
         git("commit", "-q", "--allow-empty", "-m", f"Week 8: scaling, generator round {round_no}")
         sha = git("rev-parse", "--short", "HEAD").strip()
@@ -111,16 +146,9 @@ def main() -> None:
         )
         (out_dir / "loop.json").write_text(json.dumps(log, indent=1, ensure_ascii=False))
         print(f"round {round_no} ({sha}): {verdict['verdict']} {verdict['scores']}", flush=True)
-        if verdict["verdict"] == "APPROVE":
+        if signed_off(verdict):
             break
-        feedback = (
-            "A critic reviewed your change against this rubric:\n\n"
-            f"{RUBRIC}\nIts verdict:\n{json.dumps(verdict, indent=1)}\n\n"
-            "Fix every blocker and major issue, and the minor ones where you agree. If you "
-            "disagree with an issue, say why instead of changing the code. Run pytest. "
-            "Do not commit."
-        )
-        gen = claude(feedback, "acceptEdits", GENERATOR_TOOLS, "--resume", session)
+        gen = revise(verdict, session)
 
 
 if __name__ == "__main__":
