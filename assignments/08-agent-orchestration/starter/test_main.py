@@ -102,3 +102,50 @@ def test_shopping_list_empty_ids():
 
 def test_shopping_list_missing_ids_422():
     assert client.get("/shopping-list").status_code == 422
+
+
+def _scaled(rid, factor):
+    return client.get(f"/recipes/{rid}/scaled", params={"factor": factor})
+
+
+def test_scaled_recipe():
+    rid = _make("200 g flour", "1.5 cups milk", "2 eggs", "100g sugar", "salt to taste")
+    r = _scaled(rid, 2)
+    assert r.status_code == 200
+    assert r.json() == {
+        "id": rid,
+        "title": "List",
+        "ingredients": ["400 g flour", "3 cups milk", "4 eggs", "200g sugar", "salt to taste"],
+        "tags": [],
+    }
+    # The stored recipe is not modified.
+    assert client.get(f"/recipes/{rid}").json()["ingredients"][0] == "200 g flour"
+
+
+def test_scaled_fractions_and_rounding():
+    rid = _make("1/2 tsp salt", "1 1/2 cups water", "1 egg", "0.01 g saffron")
+    assert _scaled(rid, 0.25).json()["ingredients"] == [
+        "0.12 tsp salt",
+        "0.38 cups water",
+        "0.25 egg",
+        "0.0025 g saffron",
+    ]
+
+
+def test_scaled_leaves_ambiguous_quantities_unchanged():
+    items = ["2-3 eggs", "2 to 3 apples", "1,000 g rice", "1/0 cup oil", "9" * 400 + " g x"]
+    rid = _make(*items)
+    r = _scaled(rid, 2)
+    assert r.status_code == 200
+    assert r.json()["ingredients"] == items
+
+
+def test_scaled_invalid_factor_422():
+    rid = _make("200 g flour")
+    for factor in ["0", "-1", "abc", "nan", "inf", "1001"]:
+        assert _scaled(rid, factor).status_code == 422, factor
+    assert client.get(f"/recipes/{rid}/scaled").status_code == 422
+
+
+def test_scaled_unknown_recipe_404():
+    assert _scaled(99999, 2).status_code == 404

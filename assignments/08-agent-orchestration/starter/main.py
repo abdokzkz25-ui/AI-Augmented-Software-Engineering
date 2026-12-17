@@ -11,11 +11,13 @@ Test:
     pytest
 """
 import json
+import re
 import sqlite3
 from contextlib import closing
+from fractions import Fraction
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -96,6 +98,39 @@ def get_recipe(recipe_id: int):
     if row is None:
         raise HTTPException(status_code=404, detail="unknown recipe")
     return _row_to_recipe(row)
+
+
+# A leading "200", "1.5", "1/2" or "1 1/2". Ranges ("2-3 eggs") and numbers like
+# "1,000" don't match, so they are never half-scaled. The digit cap keeps the
+# result within float range.
+_QUANTITY = re.compile(
+    r"^\s*(\d{1,9}\s+\d{1,9}/\d{1,9}|\d{1,9}/\d{1,9}|\d{1,9}(?:\.\d{1,9})?)"
+    r"(?![\d/.,]|\s*[-–]\s*\.?\d|\s+to\s+\d|\s+\d+/)"
+)
+
+
+def _scale_ingredient(item: str, factor: Fraction) -> str:
+    """Multiply the leading quantity; return the item unchanged if it has none."""
+    match = _QUANTITY.match(item)
+    if match is None:
+        return item
+    try:
+        quantity = sum(Fraction(part) for part in match[1].split())
+    except ZeroDivisionError:
+        return item
+    value = float(quantity * factor)
+    number = f"{value:.2f}".rstrip("0").rstrip(".")
+    if number == "0" and value:
+        number = f"{value:.2g}"  # don't round a small quantity away
+    return number + item[match.end():]
+
+
+@app.get("/recipes/{recipe_id}/scaled")
+def scaled_recipe(recipe_id: int, factor: float = Query(gt=0, le=1000)):
+    recipe = get_recipe(recipe_id)
+    exact = Fraction(str(factor))
+    recipe["ingredients"] = [_scale_ingredient(i, exact) for i in recipe["ingredients"]]
+    return recipe
 
 
 def _parse_ids(ids: str) -> list[int]:
