@@ -70,9 +70,15 @@ fix:** the old values are still in git history. If they were real, they would ha
 +requests>=2.33.0
 ```
 **Why it works:** 2.33.0 is the highest "fixed in" version across the four `requests`
-advisories. The newer `requests` also moves `urllib3` to 2.x and `idna` to a fixed version,
-which cleared the other 16 advisories. Installed: `requests` 2.34.2. **Proof:**
-`pip-audit -r requirements.txt` → `No known vulnerabilities found`.
+advisories. **Proof:** `pip-audit -r requirements.txt` → `No known vulnerabilities found`.
+
+**The catch:** that audit resolves the requirements from scratch, but an existing environment is
+not resolved from scratch. After raising the pin, `pip install -r requirements.txt` upgraded
+`requests` to 2.34.2 but **left `urllib3` 1.26.20 and `idna` 2.10 installed**, because they still
+satisfied the new `requests`. Auditing the installed packages still found **16 vulnerabilities in
+2 packages**. Only `pip install --upgrade -r requirements.txt` cleared them (urllib3 2.8.1,
+idna 3.22), with `pytest` still passing (`reports/pip-audit-installed-env.txt`). So the fix needs
+two checks: the requirements file, and what is actually installed. Lock files exist for this.
 
 ### Also fixed in the same commit
 - **CORS** (`main.py:41`): an explicit origin list from `BOOKSTORE_CORS_ORIGINS`, only `GET`/`POST` and
@@ -122,6 +128,8 @@ Anything that shows the summary still has to treat it as untrusted text.
 
 The agent made the five code fixes in under a minute, each the textbook one. But it could not
 run the scanner itself, so "fixed" only meant something after I re-ran Semgrep and pip-audit.
+Even then, my first claim about the dependency fix was wrong: the environment I was running
+still had the vulnerable transitive packages.
 The scan's gaps mattered as much as its hits: `--config auto` missed the secret and the XSS
 sink, and found no dependency issue, so "0 findings" is only as good as the rules behind it. The
 same models that speed up remediation add a new attack surface that no SAST rule sees. A
