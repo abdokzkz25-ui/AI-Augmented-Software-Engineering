@@ -93,3 +93,36 @@ def get_recipe(recipe_id: int):
     if row is None:
         raise HTTPException(status_code=404, detail="unknown recipe")
     return _row_to_recipe(row)
+
+
+def _parse_ids(ids: str) -> list[int]:
+    """Parse "1,2,3" into ints. Blank input means no recipes."""
+    if not ids.strip():
+        return []
+    parts = [part.strip() for part in ids.split(",")]
+    # The length cap keeps values inside SQLite's 64-bit integer range.
+    if not all(p.isascii() and p.isdigit() and len(p) <= 18 for p in parts):
+        raise HTTPException(status_code=422, detail="ids must be comma-separated integers")
+    return [int(p) for p in parts]
+
+
+@app.get("/shopping-list")
+def shopping_list(ids: str):
+    # A repeated id counts once: the list is de-duplicated, not summed.
+    recipe_ids = list(dict.fromkeys(_parse_ids(ids)))
+    merged: dict[str, str] = {}  # comparison key -> first spelling seen
+    unknown: list[int] = []
+    with closing(get_db()) as conn:
+        for rid in recipe_ids:
+            row = conn.execute("SELECT ingredients FROM recipes WHERE id = ?", (rid,)).fetchone()
+            if row is None:
+                unknown.append(rid)
+                continue
+            for item in json.loads(row["ingredients"]):
+                name = " ".join(item.split())
+                if name:
+                    merged.setdefault(name.casefold(), name)
+    if unknown:
+        missing = ", ".join(map(str, unknown))
+        raise HTTPException(status_code=404, detail=f"unknown recipe ids: {missing}")
+    return {"ingredients": list(merged.values())}
