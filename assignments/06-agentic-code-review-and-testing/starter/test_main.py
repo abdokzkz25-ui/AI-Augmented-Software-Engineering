@@ -35,26 +35,21 @@ def test_checkin_unknown_habit_404():
 TODAY = date(2026, 1, 2)
 
 
-class FixedDate(date):
-    @classmethod
-    def today(cls):
-        return TODAY
-
-
 @pytest.mark.parametrize(
     "days_ago, expected",
     [
         ([], 0),
         ([0], 1),
         ([2, 0, 1], 3),  # out of order, crosses into the previous year
-        ([1, 2, 3], 0),  # nothing today
+        ([1, 2, 3], 3),  # not done yet today: the run up to yesterday still counts
+        ([2, 3], 0),  # nothing today or yesterday: the streak is broken
         ([0, 1, 3, 4], 2),  # gap ends the run
         ([0, 0, 1], 2),  # duplicate check-ins count once
         ([-1, 0], 1),  # future days are ignored
     ],
 )
 def test_streak(monkeypatch, days_ago, expected):
-    monkeypatch.setattr(main, "date", FixedDate)
+    monkeypatch.setattr(main, "today", lambda: TODAY)
     hid = client.post("/habits", json={"name": "Walk"}).json()["id"]
     for n in days_ago:
         day = (TODAY - timedelta(days=n)).isoformat()

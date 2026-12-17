@@ -90,16 +90,27 @@ def list_checkins(habit_id: int):
     return [r["day"] for r in rows]
 
 
+def today() -> date:
+    """The server's local date. A separate function so tests can fix the date."""
+    return date.today()
+
+
 @app.get("/habits/{habit_id}/streak")
 def get_streak(habit_id: int):
+    """Consecutive days with a check-in, counting back from today.
+
+    A streak that ended yesterday is still current: the habit can still be done today, so
+    it does not drop to 0 overnight. It is broken once a whole day passes with no check-in.
+    """
     with closing(get_db()) as conn:
         habit = conn.execute("SELECT id FROM habits WHERE id = ?", (habit_id,)).fetchone()
         if habit is None:
             raise HTTPException(status_code=404, detail="unknown habit")
         rows = conn.execute("SELECT day FROM checkins WHERE habit_id = ?", (habit_id,)).fetchall()
     days = {r["day"] for r in rows}
-    # Walk back from today (server local date) until the first day with no check-in.
-    day = date.today()
+    day = today()
+    if day.isoformat() not in days:
+        day -= timedelta(days=1)
     streak = 0
     while day.isoformat() in days:
         streak += 1
