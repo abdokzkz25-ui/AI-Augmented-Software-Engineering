@@ -37,6 +37,13 @@ def test_create_habit_rejects_blank_name(name):
     assert client.get("/habits").json() == before
 
 
+def test_create_habit_trims_name():
+    r = client.post("/habits", json={"name": "  Read  "})
+    assert r.status_code == 200
+    assert r.json()["name"] == "Read"
+    assert {"id": r.json()["id"], "name": "Read"} in client.get("/habits").json()
+
+
 @pytest.mark.parametrize(
     "day",
     [
