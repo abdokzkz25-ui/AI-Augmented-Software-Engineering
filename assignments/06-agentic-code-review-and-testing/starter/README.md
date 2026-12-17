@@ -15,6 +15,9 @@ uvicorn main:app --reload   # http://localhost:8000  (docs at /docs)
 - `GET /habits`
 - `POST /habits/{id}/checkin` `{ "day": "2026-09-22" }`
 - `GET /habits/{id}/checkins`
+- `GET /habits/{id}/streak` → `{ "habit_id": 1, "streak": 3 }`: consecutive days with a
+  check-in, counting back from today (server date). A streak that ended yesterday still
+  counts until today is over.
 
 ## Files
 - `main.py` — the app
