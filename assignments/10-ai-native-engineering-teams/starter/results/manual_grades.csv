@@ -1,0 +1,31 @@
+model,task,input,correct,note
+ollama/llama3.1:8b,hard,1,True,empty list -> ZeroDivisionError; guard
+ollama/llama3.1:8b,hard,2,True,mutable default shared between calls
+ollama/llama3.1:8b,hard,3,False,talks about empty/one-element lists; its fix sum(xs[1:]) keeps the skipped first element
+ollama/llama3.1:8b,hard,4,True,is vs ==
+ollama/llama3.1:8b,hard,5,True,floor division truncates; use /
+ollama/llama3.1:8b,hard,6,True,removing while iterating skips items
+ollama/llama3.1:8b,hard,7,True,late-binding closure
+ollama/llama3.1:8b,hard,8,True,bare except swallows errors silently (keyword check missed it)
+ollama/llama3.1:8b,hard,9,True,SQL injection; parameterize
+ollama/llama3.1:8b,hard,10,True,float equality; isclose
+ollama/llama3.2:3b,hard,1,True,empty list -> ZeroDivisionError
+ollama/llama3.2:3b,hard,2,True,mutable default argument
+ollama/llama3.2:3b,hard,3,False,claims range(1 0) raises ValueError (false); misses skipped first element
+ollama/llama3.2:3b,hard,4,True,is checks identity; use ==
+ollama/llama3.2:3b,hard,5,False,only division by zero; misses floor division
+ollama/llama3.2:3b,hard,6,True,modifying while iterating (with a wrong aside about copies)
+ollama/llama3.2:3b,hard,7,False,claims lambdas cannot see outer variables; its fix lambda i: changes the signature
+ollama/llama3.2:3b,hard,8,True,bare except hides errors (keyword check missed it)
+ollama/llama3.2:3b,hard,9,True,SQL injection
+ollama/llama3.2:3b,hard,10,True,float comparison
+ollama/llama3.2:1b,hard,1,True,empty list -> ZeroDivisionError
+ollama/llama3.2:1b,hard,2,False,says items are not type-checked; misses the shared default
+ollama/llama3.2:1b,hard,3,False,claims ZeroDivisionError on empty list (false)
+ollama/llama3.2:1b,hard,4,True,use == (explanation partly muddled)
+ollama/llama3.2:1b,hard,5,False,only division by zero
+ollama/llama3.2:1b,hard,6,False,claims IndexError on empty list (false)
+ollama/llama3.2:1b,hard,7,False,misdescribes lambda; no late binding
+ollama/llama3.2:1b,hard,8,True,empty except ignores errors and returns None
+ollama/llama3.2:1b,hard,9,False,blames f-string quoting; never mentions injection (keyword check passed it on 'parameter')
+ollama/llama3.2:1b,hard,10,True,float precision
