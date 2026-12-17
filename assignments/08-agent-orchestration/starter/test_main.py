@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from fastapi.testclient import TestClient
 
 from main import app
@@ -23,6 +25,30 @@ def test_list_recipes():
     r = client.get("/recipes")
     assert r.status_code == 200
     assert any(rec["title"] == "Toast" for rec in r.json())
+
+
+def test_list_recipes_filtered_by_tag():
+    def create(title, tags):
+        return client.post("/recipes", json={"title": title, "tags": tags}).json()["id"]
+
+    # Unique tags: the database persists between test runs.
+    tag = f"tag-{uuid4().hex}"
+    match = create("Omelette", ["quick", tag])
+    other = create("Stew", ["dinner"])
+    longer = create("Granola", [f"{tag}-extra"])
+
+    r = client.get("/recipes", params={"tag": tag})
+    assert r.status_code == 200
+    assert [rec["id"] for rec in r.json()] == [match]
+
+    all_ids = [rec["id"] for rec in client.get("/recipes").json()]
+    assert {match, other, longer} <= set(all_ids)
+
+
+def test_list_recipes_unknown_tag_is_empty():
+    r = client.get("/recipes", params={"tag": f"tag-{uuid4().hex}"})
+    assert r.status_code == 200
+    assert r.json() == []
 
 
 def test_unknown_recipe_404():
