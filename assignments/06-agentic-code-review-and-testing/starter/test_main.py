@@ -28,7 +28,7 @@ def test_checkin_unknown_habit_404():
     assert r.status_code == 404
 
 
-@pytest.mark.parametrize("name", ["", "   ", "\t\n"])
+@pytest.mark.parametrize("name", ["", "   ", "\t\n", "\u200b", "\x00", "\ud800"])
 def test_create_habit_rejects_blank_name(name):
     before = client.get("/habits").json()
     r = client.post("/habits", json={"name": name})
@@ -58,6 +58,7 @@ def test_create_habit_trims_name():
         "2026-09-22\n",
         "2026-13-01",
         "2026-02-30",
+        "\ud800",
     ],
 )
 def test_checkin_rejects_malformed_day(day):
@@ -72,3 +73,4 @@ def test_checkin_accepts_leap_day():
     hid = client.post("/habits", json={"name": "Swim"}).json()["id"]
     r = client.post(f"/habits/{hid}/checkin", json={"day": "2028-02-29"})
     assert r.status_code == 200
+    assert client.get(f"/habits/{hid}/checkins").json() == ["2028-02-29"]
