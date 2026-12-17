@@ -1,3 +1,4 @@
+import time
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -222,6 +223,30 @@ def test_scaled_spaced_slash_leading_dot_and_single_amounts():
         "400 g 70% chocolate",
         "2 can (14 oz) tomatoes",
     ]
+
+
+def test_scaled_long_ingredients_are_fast():
+    n = 20_000
+    gap = " " * n
+    rid = _make(
+        "1 " + "a" * n,
+        "1 " + "a-" * n,
+        "1 " + "a." * n,
+        "1" + gap + "x",
+        "1 cup" + gap + "x",
+        "1 g," + gap + "x",
+        "1 a" + gap + "b",
+        "1" + gap + "½",
+        "1" + gap + "/" + gap + "x",
+    )
+    start = time.perf_counter()
+    r = _scaled(rid, 2)
+    elapsed = time.perf_counter() - start
+    assert r.status_code == 200
+    assert r.json()["ingredients"][0] == "2 " + "a" * n
+    assert r.json()["ingredients"][7] == "3"
+    # Generous for a slow machine; the backtracking bug took far longer.
+    assert elapsed < 5
 
 
 def test_oversized_recipe_id_404():

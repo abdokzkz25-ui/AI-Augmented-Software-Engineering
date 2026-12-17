@@ -120,19 +120,23 @@ _UNIT = (
 )
 _JOINER = r"(?:[-–—~+&]|(?<![^\W\d_])(?:to|or|and|plus)(?![^\W\d_]))"
 _AMOUNT_START = rf"(?:\.?\d|[{_GLYPHS}]|an?\s+(?:half|quarter|third))"
+# A whole word: it can't be split into shorter ones, which would let a long word
+# or a long run of spaces take seconds or minutes to reject. For the same reason
+# the patterns below never let two "\s*" meet.
+_WORD = r"(?<![^\W\d_])[^\W\d_]+(?:-[^\W\d_]+)*(?![^\W\d_])\.?"
 # "2-3", "2 or 3", "1 and 1/2", "1 cup, plus 2 tbsp", "2 fl oz to 3 fl oz"
 _JOINED_AMOUNT = (
-    rf"(?:\s*(?:{_UNIT}|[^\W\d_]+\.?))?\s*,?\s*{_JOINER}\s*{_AMOUNT_START}"
+    rf"\s*(?:(?:{_UNIT}|{_WORD})\s*)?(?:,\s*)?{_JOINER}\s*{_AMOUNT_START}"
 )
 # "1 large egg plus 1 yolk". "plus" and "+" always add an amount, so they can be
 # further away than "and" or "to", which also appear in ingredient names.
 _ADDED_AMOUNT = (
-    rf"(?:\s*[^\W\d_]+(?:-[^\W\d_]+)*\.?){{0,4}}"
-    rf"\s*,?\s*(?:\+|(?<![^\W\d_])plus(?![^\W\d_]))\s*{_AMOUNT_START}"
+    rf"\s*(?:{_WORD}\s*){{0,4}}(?:,\s*)?"
+    rf"(?:\+|(?<![^\W\d_])plus(?![^\W\d_]))\s*{_AMOUNT_START}"
 )
 # "1 lb 2 oz", "200 g/7 oz", "200 g (7 oz)": known units on both, so that
 # "200 g 70% chocolate" is still scaled.
-_DUAL_AMOUNT = rf"\s*{_UNIT}\s*[,/(]?\s*(?:{_NUMBER})\s*{_UNIT}"
+_DUAL_AMOUNT = rf"\s*{_UNIT}\s*(?:[,/(]\s*)?(?:{_NUMBER})\s*{_UNIT}"
 _QUANTITY = re.compile(
     rf"^\s*({_NUMBER})"
     rf"(?![\d.,⁄/{_GLYPHS}]"  # the number continues: "1,000"
@@ -145,7 +149,8 @@ _QUANTITY = re.compile(
 
 def _parse_quantity(text: str) -> Fraction:
     """Sum the parts of a matched number, so "1 1/2" and "1½" are both 3/2."""
-    text = re.sub(rf"\s*{_SLASH}\s*", "/", text)
+    # Close up "1 / 2". (re.sub with a leading "\s*" is slow on long space runs.)
+    text = "/".join(side.strip() for side in re.split(_SLASH, text))
     total = Fraction(0)
     for part in re.findall(rf"[{_GLYPHS}]|[^\s{_GLYPHS}]+", text):
         if re.fullmatch(rf"[{_GLYPHS}]", part):
