@@ -1,5 +1,9 @@
+from datetime import date, timedelta
+
+import pytest
 from fastapi.testclient import TestClient
 
+import main
 from main import app
 
 client = TestClient(app)
@@ -24,4 +28,42 @@ def test_checkin_flow():
 
 def test_checkin_unknown_habit_404():
     r = client.post("/habits/99999/checkin", json={"day": "2026-09-22"})
+    assert r.status_code == 404
+
+
+# A fixed "today" just after a year boundary keeps the streak tests deterministic.
+TODAY = date(2026, 1, 2)
+
+
+class FixedDate(date):
+    @classmethod
+    def today(cls):
+        return TODAY
+
+
+@pytest.mark.parametrize(
+    "days_ago, expected",
+    [
+        ([], 0),
+        ([0], 1),
+        ([2, 0, 1], 3),  # out of order, crosses into the previous year
+        ([1, 2, 3], 0),  # nothing today
+        ([0, 1, 3, 4], 2),  # gap ends the run
+        ([0, 0, 1], 2),  # duplicate check-ins count once
+        ([-1, 0], 1),  # future days are ignored
+    ],
+)
+def test_streak(monkeypatch, days_ago, expected):
+    monkeypatch.setattr(main, "date", FixedDate)
+    hid = client.post("/habits", json={"name": "Walk"}).json()["id"]
+    for n in days_ago:
+        day = (TODAY - timedelta(days=n)).isoformat()
+        client.post(f"/habits/{hid}/checkin", json={"day": day})
+    r = client.get(f"/habits/{hid}/streak")
+    assert r.status_code == 200
+    assert r.json() == {"habit_id": hid, "streak": expected}
+
+
+def test_streak_unknown_habit_404():
+    r = client.get("/habits/99999/streak")
     assert r.status_code == 404
