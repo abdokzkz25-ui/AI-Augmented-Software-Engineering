@@ -7,15 +7,28 @@ in the header of `main.py` — that's your answer key.
 ## Setup
 ```bash
 pip install -r requirements.txt
-pytest                      # 3 tests should pass
+pytest                      # 26 tests; the LLM call is mocked
 uvicorn main:app --reload   # http://localhost:8000  (docs at /docs)
 ```
 
 ## Scan
 ```bash
-semgrep scan --config auto
+semgrep scan --config auto --config semgrep-rules.yml   # SAST + project secret/XSS rules
+pip-audit -r requirements.txt                           # SCA (Semgrep's needs a login)
 ```
-Scan the backend code, `static/index.html`, `requirements.txt`, and config for secrets.
+`semgrep-rules.yml` adds two rules for issues the community rules missed here: hardcoded
+credentials and `innerHTML` assignments in the inline page script. Scan output from before
+and after the fixes is in `reports/`.
+
+## Configuration
+Copy `.env.example` and export the values: `BOOKSTORE_API_KEY`, `BOOKSTORE_ADMIN_TOKEN`,
+and `BOOKSTORE_CORS_ORIGINS` (comma-separated, default `http://localhost:8000`).
+
+## Prompt-injection demo
+With Ollama serving `llama3.1:8b` and the app on port 8017:
+```bash
+python injection_demo.py http://127.0.0.1:8017
+```
 
 ## Endpoints
 - `GET /books?q=...`, `GET /books/{id}`

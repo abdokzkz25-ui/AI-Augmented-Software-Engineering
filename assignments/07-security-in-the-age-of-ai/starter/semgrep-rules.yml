@@ -1,0 +1,37 @@
+# Project rules for gaps the community rules (`--config auto`, p/secrets, p/xss) did not
+# cover in this repo. Run together with the defaults:
+#   semgrep scan --config auto --config semgrep-rules.yml
+rules:
+  - id: hardcoded-credential
+    languages: [python]
+    severity: ERROR
+    message: >-
+      $NAME is assigned a literal string that looks like a credential. Anyone with read
+      access to the repository has it. Load it from the environment or a secret store.
+    metadata:
+      category: security
+      subcategory: [secrets]
+      cwe: ["CWE-798: Use of Hard-coded Credentials"]
+    patterns:
+      - pattern: $NAME = "$VALUE"
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i).*(api_?key|secret|token|passw(or)?d).*
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^.{8,}$
+
+  - id: innerhtml-assignment
+    # The page's script is inline in HTML, which Semgrep's JavaScript rules do not parse,
+    # so this is a text match.
+    languages: [generic]
+    paths:
+      include: ["*.html", "*.js"]
+    severity: ERROR
+    message: >-
+      Assigning to innerHTML parses the value as HTML. With server or user data this is an
+      XSS sink. Build elements and set textContent instead.
+    metadata:
+      category: security
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation"]
+    pattern-regex: \.innerHTML\s*=(?!\s*['"]{2}\s*;)
